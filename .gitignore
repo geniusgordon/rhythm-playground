@@ -1,3 +1,10 @@
 node_modules/
 dist/
 .pi/
+
+# Local research notes and verification artifacts
+/evidence/
+/RESEARCH-*.md
+
+# macOS metadata
+.DS_Store
