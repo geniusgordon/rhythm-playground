@@ -9,6 +9,25 @@ function Menu({name,title,editor,children}) {
   const trigger=useRef(null),open=editor.state.menu===name;
   return <Popover open={open} onOpenChange={value=>editor.set('menu',value?name:null)}><PopoverTrigger asChild><Button ref={trigger} id={name==='advanced'?'advanced-trigger':'triplet-trigger'}>{title} ▾</Button></PopoverTrigger><PopoverContent className="menu-panel" id={name==='advanced'?'advanced':undefined} align="start" sideOffset={8} collisionPadding={12} aria-label={title} onEscapeKeyDown={()=>{editor.set('menu',null);editor.stop();}}><Button className="menu-close" onClick={()=>editor.set('menu',null)}>關閉 ×</Button>{children}</PopoverContent></Popover>;
 }
+function RhythmLibrary({editor}) {
+  const {state:s}=editor,disabled=s.running||s.starting;
+  const [name,setName]=useState('');
+  return <Popover open={s.menu==='rhythms'} onOpenChange={open=>{editor.set('menu',open?'rhythms':null);if(open)editor.openRhythms();}}>
+    <PopoverTrigger asChild><Button id="rhythms-trigger" disabled={disabled}>我的節奏 ▾</Button></PopoverTrigger>
+    <PopoverContent className="menu-panel rhythm-library" align="start" sideOffset={8} collisionPadding={12} aria-label="我的節奏">
+      <Button className="menu-close" onClick={()=>editor.set('menu',null)}>關閉 ×</Button>
+      <form onSubmit={event=>{event.preventDefault();if(editor.saveNamedRhythm(name))setName('');}}>
+        <label htmlFor="rhythm-name">名稱<input id="rhythm-name" maxLength={80} required value={name} disabled={disabled} onChange={event=>setName(event.target.value)}/></label>
+        <Button type="submit" className="primary" id="save-rhythm" disabled={disabled||!name.trim()}>儲存為新節奏</Button>
+      </form>
+      <hr/>
+      {s.rhythms.length?<><Field label="已存節奏" id="saved-rhythm" value={s.rhythmId} onChange={id=>editor.set('rhythmId',id)} disabled={disabled} items={s.rhythms.map((item,index)=>({value:item.id,label:`${index+1}. ${item.name}`}))}/><Button id="load-rhythm" disabled={disabled||!s.rhythmId} onClick={editor.loadNamedRhythm}>載入</Button><Button id="delete-rhythm" disabled={disabled||!s.rhythmId} onClick={editor.deleteNamedRhythm}>刪除</Button></>:null}
+      <p id="rhythm-status" role="status" className={s.rhythmError?'message error':'message'}>{s.rhythmStatus}</p>
+      <p>修改只更新草稿，不改已存副本。再次儲存會建立新副本。</p>
+      <p>僅儲存在此瀏覽器，不跨裝置同步。清除網站資料會刪除所有節奏。</p>
+    </PopoverContent>
+  </Popover>;
+}
 export function Toolbar({editor}) {
   const {state:s,score}=editor,disabled=s.running||s.starting;
   const meter=`${score.meter.numerator}/${score.meter.denominator}`;
@@ -21,6 +40,7 @@ export function Toolbar({editor}) {
   const field=(label,id,value,onChange,items)=> <Field label={label} id={id} value={value} onChange={onChange} items={items} disabled={disabled}/>;
   return <section className="command-bar" aria-label="編輯與練習工具列">
    <div className="toolbar-row edit-toolbar flex items-center flex-wrap" role="group" aria-label="音符編輯工具">
+    <RhythmLibrary editor={editor}/>
     <div className="tool-group"><Button id="undo" title="復原" disabled={disabled||!s.history.canUndo} onClick={()=>editor.history('undo')}>↶</Button><Button id="redo" title="重做" disabled={disabled||!s.history.canRedo} onClick={()=>editor.history('redo')}>↷</Button></div>
     <div className="tool-group">{field('手別','hand',s.cursor.hand,editor.setHand,[{value:'right',label:'右手'},{value:'left',label:'左手'}])}{field('時值','duration',s.duration,v=>editor.set('duration',Number(v)),durations)}{field('附點','dots',s.dots,v=>editor.set('dots',Number(v)),[{value:'0',label:'無'},{value:'1',label:'單附點'},{value:'2',label:'雙附點'}])}<Button id="write-note" className="primary" disabled={disabled} onClick={()=>editor.write(true)}>＋ 音符</Button><Button id="write-rest" disabled={disabled} onClick={()=>editor.write(false)}>休止</Button></div>
     <div className="tool-group"><Button id="delete-event" disabled={disabled} onClick={editor.remove}>刪除</Button><Button id="tie-event" disabled={disabled} onClick={editor.tie}>延音線</Button></div>

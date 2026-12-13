@@ -6,6 +6,7 @@ import {Practice,handForCode} from './practice.js';
 import {acceptsPracticeKey} from './practice-keyboard.js';
 import {RhythmAudio} from './editor-audio.js';
 import {loadDraft,saveDraft} from './draft-storage.js';
+import {readRhythms,saveRhythm,deleteRhythm} from './saved-rhythms.js';
 
 function initialState() {
   let restored=null,error=false;
@@ -15,7 +16,8 @@ function initialState() {
     message:'選擇時值，輸入第一個音符。空白不計分。',error:false,storageError:error,
     storageStatus:error?'無法還原瀏覽器資料；目前使用空白樂段。下次編輯會嘗試儲存。':restored?'已還原瀏覽器中的樂段與設定。':'尚無儲存資料；編輯後自動保存。',
     practice:null,running:false,starting:false,origin:0,time:0,session:'準備好，再開始',displayCycle:0,feedbackCycle:'latest',summary:null,selectOpen:false,
-    tempoStatus:'四拍預備 · 持續循環至停止',menu:null,focusEvent:null};
+    tempoStatus:'四拍預備 · 持續循環至停止',menu:null,focusEvent:null,
+    rhythms:[],rhythmId:'',rhythmStatus:'',rhythmError:false};
 }
 export function useEditor() {
   const [,refresh]=useReducer(n=>n+1,0),state=useRef(null),runtime=useRef(null);
@@ -24,8 +26,55 @@ export function useEditor() {
   const notify=()=>refresh();
   const message=(text,error=false)=>{s.message=text;s.error=error;};
   function persist() {
-    try{saveDraft(window.localStorage,s.history.current,s.settings);s.storageStatus='已自動保存至此瀏覽器。';s.storageError=false;}
+    try{saveDraft(window.localStorage,s.history.current,s.settings);s.storageStatus='草稿已自動儲存至此瀏覽器。';s.storageError=false;}
     catch{s.storageStatus='尚未儲存：瀏覽器儲存不可用、容量不足或設定無效。請勿關閉此頁。';s.storageError=true;}
+  }
+  function rhythmAction(operation) {
+    if(s.running||s.starting)return false;
+    try{operation();s.rhythmError=false;notify();return true;}
+    catch(error){s.rhythmStatus=`未完成：${error.message}。原有節奏與目前草稿保留。`;s.rhythmError=true;notify();return false;}
+  }
+  function openRhythms() {
+    rhythmAction(()=>{
+      const items=readRhythms(window.localStorage);
+      s.rhythms=items;
+      if(!items.some(item=>item.id===s.rhythmId))s.rhythmId=items[0]?.id??'';
+      s.rhythmStatus=items.length?`已儲存 ${items.length} 個節奏。`:'尚未儲存節奏。';
+    });
+  }
+  function selectedRhythm() {
+    const item=readRhythms(window.localStorage).find(item=>item.id===s.rhythmId);
+    if(!item)throw Error('此節奏已不存在，請重新開啟清單');
+    return item;
+  }
+  function saveNamedRhythm(name) {
+    return rhythmAction(()=>{
+      const items=saveRhythm(window.localStorage,name,s.history.current,s.settings);
+      s.rhythms=items;s.rhythmId=items.at(-1).id;
+      s.rhythmStatus=`節奏已儲存：${items.at(-1).name}。`;
+    });
+  }
+  function loadNamedRhythm() {
+    return rhythmAction(()=>{
+      const item=selectedRhythm();
+      if(!window.confirm(`載入「${item.name}」並取代目前草稿？尚未另存的修改會消失，且無法復原。`))return;
+      const history=new History(item.score);
+      saveDraft(window.localStorage,history.current,item.settings);
+      s.history=history;s.settings=item.settings;
+      s.cursor={hand:'right',position:q(0),groupId:null};s.selectedId=null;s.focusEvent=null;
+      s.practice=null;s.summary=null;s.displayCycle=0;s.feedbackCycle='latest';s.time=0;s.origin=0;
+      s.session='準備好，再開始';s.tempoStatus='四拍預備 · 持續循環至停止';
+      s.storageStatus='草稿已自動儲存至此瀏覽器。';s.storageError=false;
+      s.rhythmStatus=`已載入：${item.name}。`;message(`已載入「${item.name}」，可繼續編輯或練習。`);
+    });
+  }
+  function deleteNamedRhythm() {
+    return rhythmAction(()=>{
+      const item=selectedRhythm();
+      if(!window.confirm(`刪除「${item.name}」？此操作無法復原，目前草稿不受影響。`))return;
+      const items=deleteRhythm(window.localStorage,item.id);
+      s.rhythms=items;s.rhythmId=items[0]?.id??'';s.rhythmStatus=`已刪除：${item.name}。目前草稿不變。`;
+    });
   }
   function normalizeCursor() {
     const length=cycleLength(s.history.current);
@@ -109,6 +158,7 @@ export function useEditor() {
     };
   },[]);
   return {state:s,score:s.history.current,notify,change,start,stop,updatePlayback,
+    openRhythms,saveNamedRhythm,loadNamedRhythm,deleteNamedRhythm,
     set:(key,value)=>{s[key]=value;notify();},
     select:(hand,event,fragmentStart=event.start)=>{if(s.running||s.starting)return;s.cursor={hand,position:event.kind==='gap'?fragmentStart:event.start,groupId:event.groupId};s.selectedId=event.id;notify();},
     setHand:hand=>{s.cursor={...s.cursor,hand,groupId:null};s.selectedId=null;notify();},

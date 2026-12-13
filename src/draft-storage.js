@@ -7,7 +7,7 @@ export function validateSettings(settings) {
   if(!settings || !Number.isInteger(settings.bpm) || settings.bpm<40 || settings.bpm>200 || !MODES.includes(settings.mode) || ![2,3,4].includes(settings.subdivision))throw Error('播放設定格式錯誤');
   return {bpm:settings.bpm,mode:settings.mode,subdivision:settings.subdivision};
 }
-function restoredScore(score) {
+export function restoredScore(score) {
   validateScore(score);
   const copyFraction=f=>({numerator:f.numerator,denominator:f.denominator});
   const copyNode=node=>{
