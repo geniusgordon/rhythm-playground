@@ -2,7 +2,7 @@ node_modules/
 dist/
 .pi/
 
-# Local research notes and verification artifacts
+# Local research notes, diagnostic screenshots, and verification artifacts
 /evidence/
 /RESEARCH-*.md
 
