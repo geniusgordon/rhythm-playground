@@ -12,8 +12,8 @@ function initialState() {
   let restored=null,error=false;
   try{restored=loadDraft(window.localStorage);}catch{error=true;}
   return {history:new History(restored?.score??blankScore()),settings:restored?.settings??{bpm:90,mode:'both',subdivision:2},
-    cursor:{hand:'right',position:q(0),groupId:null},selectedId:null,duration:4,dots:0,tripletUnit:8,ratio:'2:3',tupletBase:8,
-    message:'選擇時值，輸入第一個音符。空白不計分。',error:false,storageError:error,
+    cursor:{hand:'right',position:q(0),groupId:null},selectedId:null,rest:false,dots:0,dotCount:1,tripletUnit:8,ratio:'2:3',tupletBase:8,
+    message:'按音值直接新增。休止與附點維持開關設定；空白不計分。',error:false,storageError:error,
     storageStatus:error?'無法還原瀏覽器資料；目前使用空白樂段。下次編輯會嘗試儲存。':restored?'已還原瀏覽器中的樂段與設定。':'尚無儲存資料；編輯後自動保存。',
     practice:null,running:false,starting:false,origin:0,time:0,session:'準備好，再開始',displayCycle:0,feedbackCycle:'latest',summary:null,selectOpen:false,
     tempoStatus:'四拍預備 · 持續循環至停止',menu:null,focusEvent:null,
@@ -120,7 +120,7 @@ export function useEditor() {
     const token=++r.attempt;
     try{
       const next=new Practice(s.history.current,Number(s.settings.bpm));
-      s.starting=true;s.session='啟動音訊…';s.summary=null;notify();
+      s.menu=null;s.selectOpen=false;s.starting=true;s.session='啟動音訊…';s.summary=null;notify();
       await r.audio.ready();if(!r.alive||!s.starting||token!==r.attempt)return;
       s.practice=next;s.origin=r.audio.start(next,s.settings.mode,s.settings.subdivision);s.running=true;s.starting=false;
       s.displayCycle=0;s.feedbackCycle='latest';r.held.clear();message('練習期間頁面接收字母鍵；輸入文字或操作選單時暫停接收。');
@@ -168,14 +168,20 @@ export function useEditor() {
       if(next){s.cursor.position=next.position;s.cursor.groupId=next.groupId;s.selectedId=next.id;notify();}
     },
     home:()=>{s.cursor.position=q(0);s.cursor.groupId=null;s.selectedId=null;notify();},
-    write:hit=>{
-      try{const result=writeAt(s.history.current,s.cursor.hand,s.cursor.position,s.duration,hit,s.dots,s.cursor.groupId);if(change(()=>result.score,'已輸入，游標已前進。'))advanceCursor(result.end);}
-      catch(error){message(error.message,true);notify();}
+    write:denominator=>{
+      if(s.running||s.starting)return;
+      try{
+        const result=writeAt(s.history.current,s.cursor.hand,s.cursor.position,denominator,!s.rest,s.dots,s.cursor.groupId);
+        if(result.requiresConfirmation&&!window.confirm('覆寫目前手別此範圍的既有內容？可復原。'))return;
+        if(change(()=>result.score,'已輸入，游標已前進。'))advanceCursor(result.end);
+      }catch(error){message(error.message,true);notify();}
     },
     insertTuplet:(a,n,base)=>{
+      if(s.running||s.starting)return;
       try{if(s.cursor.groupId)throw Error('請選連音群組外的位置，不支援巢狀連音');
         const result=replaceAt(s.history.current,s.cursor.hand,s.cursor.position,[tuplet(a,n,base)]);
-        if(change(()=>result.score,'已輸入連音，游標已移到整組後方。'))advanceCursor(result.end);
+        if(result.requiresConfirmation&&!window.confirm('覆寫目前手別此範圍的既有內容？可復原。'))return;
+        if(change(()=>result.score,'已輸入連音，游標已移到整組後方。')){s.menu=null;advanceCursor(result.end);}
       }catch(error){message(error.message,true);notify();}
     },
     remove:()=>{

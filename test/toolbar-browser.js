@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+const session='toolbar-check';
+const browser=(...args)=>execFileSync('agent-browser',['--session',session,...args],{encoding:'utf8',timeout:25000}).trim();
+// Run explicitly with a local Vite server; this optional check requires agent-browser.
+
+const evaluate=code=>JSON.parse(browser('eval',`(()=>{${code}})()`));
+const click=id=>browser('click',`#${id}`);
+const select=(id,name)=>{click(id);const index=evaluate(`return [...document.querySelectorAll('[role="option"]')].findIndex(e=>e.textContent===${JSON.stringify(name)});`);assert.ok(index>=0,`Missing option ${name}`);browser('press','Home');for(let i=0;i<index;i++)browser('press','ArrowDown');browser('press','Enter');};
+const state=()=>evaluate(`const d=JSON.parse(localStorage.getItem('between-beats.draft'));return {score:d?.score,settings:d?.settings,cursor:document.querySelector('#cursor-label').textContent,rest:document.querySelector('#rest-toggle').getAttribute('aria-pressed'),dots:document.querySelector('#dot-toggle').getAttribute('aria-pressed')};`);
+try {
+  browser('open',process.env.TOOLBAR_URL??'http://127.0.0.1:5178');
+  browser('eval','localStorage.clear()');browser('reload');
+  browser('set','viewport','1280','720');
+  click('duration-4');click('duration-8');click('duration-16');click('duration-8');
+  assert.deepEqual(state().score.right.filter(e=>e.kind==='hit').map(e=>e.denominator),[4,8,16,8]);
+  assert.match(state().cursor,/2.25 四分單位/);
+  click('undo');assert.equal(state().score.right.filter(e=>e.kind==='hit').length,3);
+  click('redo');assert.equal(state().score.right.filter(e=>e.kind==='hit').length,4);
+  click('hand-left');click('cursor-start');click('rest-toggle');click('dot-toggle');click('duration-8');click('duration-8');
+  assert.deepEqual(state().score.left.filter(e=>e.kind!=='gap').map(e=>[e.kind,e.dots,e.denominator]),[['rest',1,8],['rest',1,8]]);
+  assert.equal(state().rest,'true');assert.equal(state().dots,'true');
+  click('rest-toggle');click('dot-toggle');click('duration-16');
+  assert.equal(state().score.left[2].kind,'hit');assert.equal(state().score.left[2].dots,0);
+  click('hand-right');click('cursor-start');
+  const originalRight=state().score;
+  browser('eval','window.confirm=()=>false');click('duration-4');
+  assert.deepEqual(state().score,originalRight);assert.match(state().cursor,/0 四分單位/);
+  browser('eval','window.confirm=()=>true');click('duration-4');
+  assert.match(state().cursor,/1 四分單位/);
+  click('hand-left');click('cursor-start');
+  const before=state();
+  browser('eval','window.confirm=()=>false');click('duration-8');
+  assert.deepEqual(state().score,before.score);assert.match(state().cursor,/0 四分單位/);
+  browser('eval','window.confirm=()=>true');click('duration-8');
+  assert.equal(state().score.left[0].kind,'rest'); // Partial replacement rejects, even after confirmation.
+  assert.match(evaluate(`return document.querySelector('#editor-message').textContent;`),/不可切斷/);
+  click('duration-4'); // This also rejects a partial second event.
+  assert.deepEqual(state().score,before.score);
+  click('add-measure');click('cursor-forward');click('cursor-forward');click('cursor-forward');
+  // A fresh track boundary allows complete triplet insertion regardless of ordinary modifiers.
+  click('hand-right');click('cursor-start');
+  browser('eval','window.confirm=()=>true');click('insert-triplet');
+  assert.equal(state().score.right[0].kind,'tuplet');
+  assert.equal(state().score.right[0].children.length,3);
+  assert.match(state().cursor,/1 四分單位/);
+  const triple=state().score.right[0];
+  browser('click','.track.right .event.tuplet[data-start="0:1"]');
+  click('rest-toggle');click('duration-8');
+  assert.equal(state().score.right[0].children[0].kind,'rest');
+  assert.equal(state().score.right[0].id,triple.id);
+  click('rest-toggle');
+  click('more-notes-trigger');select('dot-count','雙附點');browser('press','Escape');
+  assert.match(evaluate(`return document.querySelector('#dot-toggle').textContent;`),/雙附點：關/);
+  click('dot-toggle');click('hand-left');click('cursor-start');
+  assert.equal(state().dots,'true');
+  click('dot-toggle'); // Turn it off manually; selecting a hand did not reset it.
+  assert.equal(state().dots,'false');
+  click('rhythms-trigger');browser('fill','#rhythm-name','Toolbar regression');click('save-rhythm');
+  assert.match(evaluate(`return document.querySelector('#rhythm-status').textContent;`),/節奏已儲存/);
+  const saved=state().score;
+  browser('press','Escape');click('add-measure');
+  click('rhythms-trigger');click('load-rhythm');
+  assert.deepEqual(state().score.left.map(e=>e.kind),saved.left.map(e=>e.kind));
+  assert.equal(state().score.measures,saved.measures);
+  click('delete-rhythm');assert.match(evaluate(`return document.querySelector('#rhythm-status').textContent;`),/目前草稿不變/);
+  browser('press','Escape');
+  click('score-settings-trigger');select('meter-preset','6/8');
+  assert.match(evaluate(`return document.querySelector('#bpm-unit-label').textContent;`),/附點四分/,evaluate(`return document.querySelector('#editor-message').textContent;`));
+  browser('press','Escape');
+  click('hand-left');
+  browser('click','.track.left .event.gap[data-start="3:1"]');
+  click('tuplets-trigger');select('ratio','5:4');click('insert-tuplet');
+  assert.ok(state().score.left.some(e=>e.kind==='tuplet'&&e.actual===5&&e.normal===4));
+  assert.equal(evaluate(`return document.querySelector('#tuplets-trigger').getAttribute('aria-expanded');`),'false');
+  select('audio-mode','固定細分');assert.equal(evaluate(`return !!document.querySelector('#audio-division');`),true);
+  select('audio-division','每拍 3 等分 · Straight');
+  select('audio-mode','雙手實際節奏');assert.equal(evaluate(`return !!document.querySelector('#audio-division');`),false);
+  browser('set','viewport','390','844');
+  const layout=evaluate(`return {rows:[...document.querySelectorAll('.command-bar .toolbar-row')].map(e=>[e.clientWidth,e.scrollWidth]),targets:[...document.querySelectorAll('.duration-button,#rest-toggle,#dot-toggle,#insert-triplet')].map(e=>e.getBoundingClientRect().height),width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth};`);
+  for(const [width,content] of layout.rows)assert.ok(content<=width,JSON.stringify(layout));
+  assert.ok(layout.targets.every(h=>h>=44));assert.equal(layout.width,layout.content);
+  browser('screenshot','evidence/toolbar-v2-mobile.png');
+  browser('set','viewport','1280','720');
+  const desktop=evaluate(`const e=document.querySelector('.workspace');return {height:innerHeight,page:document.documentElement.scrollHeight,workspace:[e.clientHeight,e.scrollHeight]};`);
+  assert.equal(desktop.height,desktop.page);assert.ok(desktop.workspace[1]<=desktop.workspace[0]+1,JSON.stringify(desktop));
+  browser('screenshot','evidence/toolbar-v2-desktop.png');
+  browser('reload');assert.equal(state().score.right[0].children[0].kind,'rest');
+  click('start');
+  assert.equal(evaluate(`return document.querySelector('#duration-8').disabled;`),true);
+  assert.equal(evaluate(`return document.querySelector('#stop').disabled;`),false);
+  click('faster');assert.equal(state().settings.bpm,95);
+  click('stop');assert.equal(evaluate(`return document.querySelector('#duration-8').disabled;`),false);
+  console.log('Toolbar browser checks passed: direct entry, modifiers, history, overwrite rejection, groups, persistence, mobile fit, desktop fit, practice lock, live BPM, Stop.');
+} finally {browser('close');}
