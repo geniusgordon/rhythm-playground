@@ -20,7 +20,7 @@ export function App() {
   const canTie=selected?.kind==='hit'&&selectedList[selectedIndex+1]?.kind==='hit';
   const cycle=s.feedbackCycle==='previous'?Math.max(0,s.displayCycle-1):s.displayCycle;
   return <EditorContext.Provider value={editor}><TooltipProvider><main className="shell">
-    <header className="masthead flex items-center justify-between"><a className="brand" href="/">拍間<span>BETWEEN BEATS</span></a><span className="edition">RHYTHM STUDIO / 自己的節奏</span><span id="storage-status" role="status" className={s.storageError?'error':''}>{s.storageStatus}</span></header>
+    <header className="masthead flex items-center justify-between"><a className="brand" href="/">節奏練習<span>Rhythm Practice</span></a><span className="edition">RHYTHM STUDIO / 自己的節奏</span><span id="storage-status" role="status" className={s.storageError?'error':''}>{s.storageStatus}</span></header>
     <Toolbar editor={editor}/>
     <div className="studio">
       <section className="panel workspace" aria-labelledby="editor-title"><div className="section-head flex items-center justify-between"><div><p className="eyebrow">01 / COMPOSE</p><h1 id="editor-title">編排你的節奏</h1></div><span id="meter-label" className="meter">{score.meter.numerator}/{score.meter.denominator} · {score.measures} 小節循環</span></div><p id="feel-indication">{score.feel==='swing'?'Swing 2:1 · 八分長短拍；含連音的同手整個四分音符拍維持 Straight。':'Straight · 等分演奏'}</p>
