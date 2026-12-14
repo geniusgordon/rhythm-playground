@@ -11,7 +11,7 @@ import {readRhythms,saveRhythm,deleteRhythm} from './saved-rhythms.js';
 function initialState() {
   let restored=null,error=false;
   try{restored=loadDraft(window.localStorage);}catch{error=true;}
-  return {history:new History(restored?.score??blankScore()),settings:restored?.settings??{bpm:90,mode:'both',subdivision:2},
+  return {history:new History(restored?.score??blankScore()),settings:restored?.settings??{bpm:90,mode:'both',subdivision:2,volume:75},
     cursor:{hand:'right',position:q(0),groupId:null},selectedId:null,rest:false,dots:0,dotCount:1,tripletUnit:8,ratio:'2:3',tupletBase:8,
     message:'按音值直接新增。休止與附點維持開關設定；空白不計分。',error:false,storageError:error,
     storageStatus:error?'無法還原瀏覽器資料；目前使用空白樂段。下次編輯會嘗試儲存。':restored?'已還原瀏覽器中的樂段與設定。':'尚無儲存資料；編輯後自動保存。',
@@ -89,6 +89,10 @@ export function useEditor() {
   function advanceCursor(end) {
     s.cursor.position=end;s.cursor.groupId=timeline(s.history.current,s.cursor.hand).find(e=>equal(e.start,end))?.groupId??null;notify();
   }
+  function updateVolume(volume) {
+    if(!Number.isInteger(volume)||volume<0||volume>100){message('音量必須是 0–100 的整數',true);notify();return;}
+    s.settings={...s.settings,volume};runtime.current?.audio.setVolume(volume);persist();notify();
+  }
   function updatePlayback(patch) {
     s.settings={...s.settings,...patch};
     const bpm=Number(s.settings.bpm);
@@ -121,6 +125,7 @@ export function useEditor() {
     try{
       const next=new Practice(s.history.current,Number(s.settings.bpm));
       s.menu=null;s.selectOpen=false;s.starting=true;s.session='啟動音訊…';s.summary=null;notify();
+      r.audio.setVolume(s.settings.volume);
       await r.audio.ready();if(!r.alive||!s.starting||token!==r.attempt)return;
       s.practice=next;s.origin=r.audio.start(next,s.settings.mode,s.settings.subdivision);s.running=true;s.starting=false;
       s.displayCycle=0;s.feedbackCycle='latest';r.held.clear();message('練習期間頁面接收字母鍵；輸入文字或操作選單時暫停接收。');
@@ -157,7 +162,7 @@ export function useEditor() {
       if(r.audio.context)void r.audio.context.close().catch(()=>{});
     };
   },[]);
-  return {state:s,score:s.history.current,notify,change,start,stop,updatePlayback,
+  return {state:s,score:s.history.current,notify,change,start,stop,updatePlayback,updateVolume,
     openRhythms,saveNamedRhythm,loadNamedRhythm,deleteNamedRhythm,
     set:(key,value)=>{s[key]=value;notify();},
     select:(hand,event,fragmentStart=event.start)=>{if(s.running||s.starting)return;s.cursor={hand,position:event.kind==='gap'?fragmentStart:event.start,groupId:event.groupId};s.selectedId=event.id;notify();},

@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadDraft,saveDraft,STORAGE_KEY} from '../src/draft-storage.js';
+import {loadDraft,saveDraft,STORAGE_KEY,validateSettings} from '../src/draft-storage.js';
 import {blankScore,compileScore,tuplet,fraction as q} from '../src/score-model.js';
 import {writeAt,replaceAt,tieEvent} from '../src/score-edit.js';
-const settings={bpm:90,mode:'both',subdivision:2};
+const settings={bpm:90,mode:'both',subdivision:2,volume:75};
+test('volume preserves legacy settings and validates persisted gain controls',()=>{
+  const {volume,...legacy}=settings;
+  assert.equal(validateSettings(legacy).volume,75);
+  const storage=memory();
+  for(const value of [0,50,75,100]) {
+    saveDraft(storage,blankScore(),{...settings,volume:value});
+    assert.equal(loadDraft(storage).settings.volume,value);
+  }
+  for(const value of [-1,101,NaN,Infinity,null,'75',1.5])assert.throws(()=>validateSettings({...settings,volume:value}),/音量/);
+});
 const memory=()=>{const data=new Map();return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};};
 test('draft roundtrip preserves score timing and settings but regenerates safe event IDs',()=>{
   const storage=memory();let score=replaceAt(blankScore(6,8,2),'left',q(0),[tuplet()]).score;

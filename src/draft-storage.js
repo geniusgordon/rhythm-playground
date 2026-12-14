@@ -5,7 +5,9 @@ const MAX_LENGTH=2_000_000;
 const MODES=['beat','subdivision','right','left','both'];
 export function validateSettings(settings) {
   if(!settings || !Number.isInteger(settings.bpm) || settings.bpm<40 || settings.bpm>200 || !MODES.includes(settings.mode) || ![2,3,4].includes(settings.subdivision))throw Error('播放設定格式錯誤');
-  return {bpm:settings.bpm,mode:settings.mode,subdivision:settings.subdivision};
+  const volume=settings?.volume===undefined?75:settings.volume;
+  if(!Number.isInteger(volume)||volume<0||volume>100)throw Error('音量必須是 0–100 的整數');
+  return {bpm:settings.bpm,mode:settings.mode,subdivision:settings.subdivision,volume};
 }
 export function restoredScore(score) {
   validateScore(score);

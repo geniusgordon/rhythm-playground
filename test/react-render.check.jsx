@@ -27,6 +27,8 @@ let toolbar=renderToolbar();
 assert.match(toolbar,/<button(?=[^>]*id="duration-8")(?=[^>]*aria-label="新增八分音符")[^>]*>/);
 assert.doesNotMatch(toolbar,/id="write-note"|id="audio-division"/);
 assert.match(toolbar,/id="rest-toggle"[^>]*aria-pressed="false"/);
+assert.match(toolbar,/id="volume"[^>]*type="range"|type="range"[^>]*id="volume"/);
+assert.match(toolbar,/75%/);
 assert.match(toolbar,/id="insert-triplet"/);
 toolbarState.rest=true;toolbarState.dots=2;toolbarState.dotCount=2;toolbarState.settings.mode='subdivision';
 toolbar=renderToolbar();

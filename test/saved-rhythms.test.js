@@ -4,7 +4,14 @@ import {readRhythms,saveRhythm,deleteRhythm,RHYTHMS_KEY} from '../src/saved-rhyt
 import {loadDraft,saveDraft,STORAGE_KEY} from '../src/draft-storage.js';
 import {blankScore,compileScore,tuplet,fraction as q} from '../src/score-model.js';
 import {writeAt,replaceAt,tieEvent} from '../src/score-edit.js';
-const settings={bpm:105,mode:'left',subdivision:3};
+const settings={bpm:105,mode:'left',subdivision:3,volume:75};
+test('legacy named rhythms default volume while new snapshots preserve selected volume',()=>{
+  const storage=memory(),{volume,...legacy}=settings;
+  const item=saveRhythm(storage,'legacy',blankScore(),legacy)[0];
+  storage.setItem(RHYTHMS_KEY,JSON.stringify({version:1,items:[{...item,settings:legacy}]}));
+  assert.equal(readRhythms(storage)[0].settings.volume,75);
+  assert.equal(saveRhythm(storage,'quiet',blankScore(),{...settings,volume:20})[1].settings.volume,20);
+});
 const memory=()=>{const data=new Map();return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};};
 test('named snapshots roundtrip all musical data and settings with fresh safe IDs',()=>{
   const storage=memory();

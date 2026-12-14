@@ -1,6 +1,8 @@
 export class RhythmAudio {
   constructor() {
     this.context = null;
+    this.master = null;
+    this.volume = 75;
     this.nodes = new Set();
     this.timer = null;
     this.onInterrupt = () => {};
@@ -10,12 +12,20 @@ export class RhythmAudio {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) throw Error('此瀏覽器不支援 Web Audio，請使用最新版桌面瀏覽器');
       this.context = new Context();
+      this.master = this.context.createGain();
+      this.master.gain.setValueAtTime(this.volume / 50, this.context.currentTime);
+      this.master.connect(this.context.destination);
       this.context.addEventListener('statechange', () => {
         if (this.timer && this.context.state !== 'running') this.onInterrupt();
       });
     }
     await this.context.resume();
     if (this.context.state !== 'running') throw Error('音訊無法啟動，請再次按開始');
+  }
+  setVolume(volume) {
+    if (!Number.isInteger(volume) || volume < 0 || volume > 100) throw Error('音量必須是 0–100 的整數');
+    this.volume = volume;
+    if (this.master) this.master.gain.setTargetAtTime(volume / 50, this.context.currentTime, .01);
   }
   get now() { return this.context.currentTime; }
   tone(time, frequency, volume = .07) {
@@ -25,7 +35,7 @@ export class RhythmAudio {
     gain.gain.setValueAtTime(0, time);
     gain.gain.linearRampToValueAtTime(volume, time + .003);
     gain.gain.exponentialRampToValueAtTime(.0001, time + .055);
-    oscillator.connect(gain).connect(this.context.destination);
+    oscillator.connect(gain).connect(this.master);
     const entry = { oscillator, gain };
     this.nodes.add(entry);
     oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); this.nodes.delete(entry); };

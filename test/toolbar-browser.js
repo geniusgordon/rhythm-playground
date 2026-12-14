@@ -75,6 +75,9 @@ try {
   assert.equal(evaluate(`return document.querySelector('#tuplets-trigger').getAttribute('aria-expanded');`),'false');
   select('audio-mode','固定細分');assert.equal(evaluate(`return !!document.querySelector('#audio-division');`),true);
   select('audio-division','每拍 3 等分 · Straight');
+  browser('set','viewport','1000','720');
+  assert.equal(evaluate(`return document.documentElement.scrollHeight;`),720,'Fixed subdivision and volume must fit narrow desktop');
+  browser('set','viewport','1280','720');
   select('audio-mode','雙手實際節奏');assert.equal(evaluate(`return !!document.querySelector('#audio-division');`),false);
   browser('set','viewport','390','844');
   const layout=evaluate(`return {rows:[...document.querySelectorAll('.command-bar .toolbar-row')].map(e=>[e.clientWidth,e.scrollWidth]),targets:[...document.querySelectorAll('.duration-button,#rest-toggle,#dot-toggle,#insert-triplet')].map(e=>e.getBoundingClientRect().height),width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth};`);
@@ -86,9 +89,13 @@ try {
   assert.equal(desktop.height,desktop.page);assert.ok(desktop.workspace[1]<=desktop.workspace[0]+1,JSON.stringify(desktop));
   browser('screenshot','evidence/toolbar-v2-desktop.png');
   browser('reload');assert.equal(state().score.right[0].children[0].kind,'rest');
+  browser('click','#volume');browser('press','Home');assert.equal(state().settings.volume,0);
+  browser('click','#volume');browser('press','End');assert.equal(state().settings.volume,100);
+  browser('reload');assert.equal(state().settings.volume,100);
   click('start');
   assert.equal(evaluate(`return document.querySelector('#duration-8').disabled;`),true);
   assert.equal(evaluate(`return document.querySelector('#stop').disabled;`),false);
+  browser('click','#volume');browser('press','Home');assert.equal(state().settings.volume,0);
   click('faster');assert.equal(state().settings.bpm,95);
   click('stop');assert.equal(evaluate(`return document.querySelector('#duration-8').disabled;`),false);
   console.log('Toolbar browser checks passed: direct entry, modifiers, history, overwrite rejection, groups, persistence, mobile fit, desktop fit, practice lock, live BPM, Stop.');
