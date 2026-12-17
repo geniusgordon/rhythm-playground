@@ -14,7 +14,10 @@ export class RhythmAudio {
       this.context = new Context();
       this.master = this.context.createGain();
       this.master.gain.setValueAtTime(this.volume / 50, this.context.currentTime);
-      this.master.connect(this.context.destination);
+      const limiter = this.context.createWaveShaper();
+      // Preserve ordinary tones; cap only overlapping peaks without audio delay.
+      limiter.curve = Float32Array.from({length:4097},(_,i)=>Math.max(-.8,Math.min(.8,i/2048-1)));
+      this.master.connect(limiter).connect(this.context.destination);
       this.context.addEventListener('statechange', () => {
         if (this.timer && this.context.state !== 'running') this.onInterrupt();
       });
@@ -28,7 +31,7 @@ export class RhythmAudio {
     if (this.master) this.master.gain.setTargetAtTime(volume / 50, this.context.currentTime, .01);
   }
   get now() { return this.context.currentTime; }
-  tone(time, frequency, volume = .07) {
+  tone(time, frequency, volume = .125) {
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.frequency.value = frequency;
@@ -55,9 +58,9 @@ export class RhythmAudio {
         const setting=this.settings.findLast(s=>s.beat<=beat) || this.settings[0];
         const time=this.origin+practice.tempo.timeAt(beat)/1000;
         if(time>=this.now) {
-          if(beat<0) { if(this.nextTick%24===0) this.tone(time,this.nextTick%96===0?1100:800,.045); }
-          else if(setting.mode==='beat' && this.nextTick%24===0) this.tone(time,this.nextTick%96===0?1100:800,.045);
-          else if(setting.mode==='subdivision' && this.nextTick%(24/setting.subdivision)===0) this.tone(time,this.nextTick%24===0?1100:800,.045);
+          if(beat<0) { if(this.nextTick%24===0) this.tone(time,this.nextTick%96===0?1100:800,.125); }
+          else if(setting.mode==='beat' && this.nextTick%24===0) this.tone(time,this.nextTick%96===0?1100:800,.125);
+          else if(setting.mode==='subdivision' && this.nextTick%(24/setting.subdivision)===0) this.tone(time,this.nextTick%24===0?1100:800,.125);
           else if(['left','right','both'].includes(setting.mode)) {
             for(const hand of ['left','right']) {
               if(setting.mode!=='both' && setting.mode!==hand) continue;

@@ -10,7 +10,7 @@ function pulses(from,to,step,emit) {
 }
 export function soundEvents(practice,from,to,mode,subdivision=2) {
   const result=[],unit=practice.unit;
-  if (from<0) pulses(Math.max(from,-4*unit),Math.min(to,0),unit,position=>result.push({position,frequency:position===-4*unit?1100:800,volume:.045}));
+  if (from<0) pulses(Math.max(from,-4*unit),Math.min(to,0),unit,position=>result.push({position,frequency:position===-4*unit?1100:800,volume:.125}));
   from=Math.max(0,from);
   if (to<=from) return result;
   if (['left','right','both'].includes(mode)) {
@@ -23,7 +23,7 @@ export function soundEvents(practice,from,to,mode,subdivision=2) {
         const base=cycle*practice.length;
         for(let i=lowerBound(events,from-base);i<events.length && base+events[i].onset<to;i++) {
           if(base+events[i].onset<from)continue;
-          result.push({position:base+events[i].onset,frequency:hand==='left'?330:660,volume:.07});
+          result.push({position:base+events[i].onset,frequency:hand==='left'?330:660,volume:.125});
         }
       }
     }
@@ -32,7 +32,7 @@ export function soundEvents(practice,from,to,mode,subdivision=2) {
     const addClick=(position,accent=false)=>{
       const key=Math.round(position*1e9);
       const previous=clicks.get(key);
-      clicks.set(key,{position,frequency:accent||previous?.frequency===1100?1100:800,volume:.045});
+      clicks.set(key,{position,frequency:accent||previous?.frequency===1100?1100:800,volume:.125});
     };
     if (mode==='subdivision') {
       if (![2,3,4].includes(subdivision)) throw Error('固定細分須為 2、3、4');
